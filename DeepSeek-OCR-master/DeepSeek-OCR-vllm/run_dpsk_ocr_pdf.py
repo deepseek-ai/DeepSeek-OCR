@@ -128,7 +128,7 @@ def re_match(text):
     mathes_image = []
     mathes_other = []
     for a_match in matches:
-        if '<|ref|>image<|/ref|>' in a_match[0]:
+        if a_match[1] == 'image':
             mathes_image.append(a_match[0])
         else:
             mathes_other.append(a_match[0])
@@ -161,8 +161,12 @@ def draw_bounding_boxes(image, refs, jdx):
     font = ImageFont.load_default()
 
     img_idx = 0
+    image_links = []
     
-    for i, ref in enumerate(refs):
+    for ref in refs:
+        # One image reference may describe several crops, or none that can be saved.
+        if ref[1] == 'image':
+            image_links.append([])
         try:
             result = extract_coordinates_and_label(ref, image_width, image_height)
             if result:
@@ -183,7 +187,9 @@ def draw_bounding_boxes(image, refs, jdx):
                     if label_type == 'image':
                         try:
                             cropped = image.crop((x1, y1, x2, y2))
-                            cropped.save(f"{OUTPUT_PATH}/images/{jdx}_{img_idx}.jpg")
+                            relative_path = f"images/{jdx}_{img_idx}.jpg"
+                            cropped.save(os.path.join(OUTPUT_PATH, relative_path))
+                            image_links[-1].append(f"![]({relative_path})\n")
                         except Exception as e:
                             print(e)
                             pass
@@ -212,12 +218,11 @@ def draw_bounding_boxes(image, refs, jdx):
         except:
             continue
     img_draw.paste(overlay, (0, 0), overlay)
-    return img_draw
+    return img_draw, image_links
 
 
 def process_image_with_refs(image, ref_texts, jdx):
-    result_image = draw_bounding_boxes(image, ref_texts, jdx)
-    return result_image
+    return draw_bounding_boxes(image, ref_texts, jdx)
 
 
 def process_single_image(image):
@@ -276,9 +281,10 @@ if __name__ == "__main__":
     os.makedirs(output_path, exist_ok=True)
 
 
-    mmd_det_path = output_path + '/' + INPUT_PATH.split('/')[-1].replace('.pdf', '_det.mmd')
-    mmd_path = output_path + '/' + INPUT_PATH.split('/')[-1].replace('pdf', 'mmd')
-    pdf_out_path = output_path + '/' + INPUT_PATH.split('/')[-1].replace('.pdf', '_layouts.pdf')
+    stem = os.path.splitext(os.path.basename(INPUT_PATH))[0]
+    mmd_det_path = os.path.join(output_path, f'{stem}_det.mmd')
+    mmd_path = os.path.join(output_path, f'{stem}.mmd')
+    pdf_out_path = os.path.join(output_path, f'{stem}_layouts.pdf')
     contents_det = ''
     contents = ''
     draw_images = []
@@ -301,14 +307,14 @@ if __name__ == "__main__":
 
         matches_ref, matches_images, mathes_other = re_match(content)
         # print(matches_ref)
-        result_image = process_image_with_refs(image_draw, matches_ref, jdx)
+        result_image, image_links = process_image_with_refs(image_draw, matches_ref, jdx)
 
 
         draw_images.append(result_image)
 
 
-        for idx, a_match_image in enumerate(matches_images):
-            content = content.replace(a_match_image, f'![](images/' + str(jdx) + '_' + str(idx) + '.jpg)\n')
+        for reference, links in zip(matches_images, image_links):
+            content = content.replace(reference, ''.join(links), 1)
 
         for idx, a_match_other in enumerate(mathes_other):
             content = content.replace(a_match_other, '').replace('\\coloneqq', ':=').replace('\\eqqcolon', '=:').replace('\n\n\n\n', '\n\n').replace('\n\n\n', '\n\n')
