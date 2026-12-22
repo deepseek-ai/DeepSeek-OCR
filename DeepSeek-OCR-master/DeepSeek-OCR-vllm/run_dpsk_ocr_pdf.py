@@ -276,9 +276,10 @@ if __name__ == "__main__":
     os.makedirs(output_path, exist_ok=True)
 
 
-    mmd_det_path = output_path + '/' + INPUT_PATH.split('/')[-1].replace('.pdf', '_det.mmd')
-    mmd_path = output_path + '/' + INPUT_PATH.split('/')[-1].replace('pdf', 'mmd')
-    pdf_out_path = output_path + '/' + INPUT_PATH.split('/')[-1].replace('.pdf', '_layouts.pdf')
+    stem = os.path.splitext(os.path.basename(INPUT_PATH))[0]
+    mmd_det_path = os.path.join(output_path, f'{stem}_det.mmd')
+    mmd_path = os.path.join(output_path, f'{stem}.mmd')
+    pdf_out_path = os.path.join(output_path, f'{stem}_layouts.pdf')
     contents_det = ''
     contents = ''
     draw_images = []
