@@ -9,7 +9,7 @@ os.environ["CUDA_VISIBLE_DEVICES"] = '0'
 
 from config import MODEL_PATH, INPUT_PATH, OUTPUT_PATH, PROMPT, MAX_CONCURRENCY, CROP_MODE, NUM_WORKERS
 from concurrent.futures import ThreadPoolExecutor
-import glob
+from pathlib import Path
 from PIL import Image
 from deepseek_ocr import DeepseekOCRForCausalLM
 
@@ -98,7 +98,23 @@ if __name__ == "__main__":
 
     print(f'{Colors.RED}glob images.....{Colors.RESET}')
 
-    images_path = glob.glob(f'{INPUT_PATH}/*')
+    images_path = [
+        path for path in Path(INPUT_PATH).iterdir()
+        if path.is_file() and not path.name.startswith('.')
+    ]
+
+    # Both raw and cleaned Markdown share the output directory. Check all
+    # destinations before generation, including page.jpg vs page_det.jpg.
+    output_paths = []
+    owners = {}
+    for image_path in images_path:
+        paths = (Path(OUTPUT_PATH) / f'{image_path.stem}_det.md',
+                 Path(OUTPUT_PATH) / f'{image_path.stem}.md')
+        for path in paths:
+            if path in owners:
+                raise ValueError(f'{owners[path]} and {image_path} both write {path}')
+            owners[path] = image_path
+        output_paths.append(paths)
 
     images = []
 
@@ -138,14 +154,9 @@ if __name__ == "__main__":
     )
 
 
-    output_path = OUTPUT_PATH
-
-    os.makedirs(output_path, exist_ok=True)
-
-    for output, image in zip(outputs_list, images_path):
+    for output, (mmd_det_path, mmd_path) in zip(outputs_list, output_paths):
 
         content = output.outputs[0].text
-        mmd_det_path = output_path + image.split('/')[-1].replace('.jpg', '_det.md')
 
         with open(mmd_det_path, 'w', encoding='utf-8') as afile:
             afile.write(content)
@@ -155,7 +166,5 @@ if __name__ == "__main__":
         for idx, a_match_other in enumerate(tqdm(mathes_other, desc="other")):
             content = content.replace(a_match_other, '').replace('\n\n\n\n', '\n\n').replace('\n\n\n', '\n\n').replace('<center>', '').replace('</center>', '')
         
-        mmd_path = output_path + image.split('/')[-1].replace('.jpg', '.md')
-
         with open(mmd_path, 'w', encoding='utf-8') as afile:
             afile.write(content)
