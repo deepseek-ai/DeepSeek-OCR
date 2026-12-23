@@ -1,7 +1,6 @@
 import torch
 from transformers import LogitsProcessor
-from transformers.generation.logits_process import _calc_banned_ngram_tokens
-from typing import List, Set
+from typing import List
 
 
 class NoRepeatNGramLogitsProcessor(LogitsProcessor):
@@ -19,18 +18,19 @@ class NoRepeatNGramLogitsProcessor(LogitsProcessor):
         if len(input_ids) < self.ngram_size:
             return scores
         
-        current_prefix = tuple(input_ids[-(self.ngram_size - 1):])
-        
         search_start = max(0, len(input_ids) - self.window_size)
-        search_end = len(input_ids) - self.ngram_size + 1
-        
-        banned_tokens = set()
-        for i in range(search_start, search_end):
-            ngram = tuple(input_ids[i:i + self.ngram_size])
-            if ngram[:-1] == current_prefix:
-                banned_tokens.add(ngram[-1])
-        
-        banned_tokens = banned_tokens - self.whitelist_token_ids
+        prefix_size = self.ngram_size - 1
+        if prefix_size == 0:
+            # Every token in the window completes the empty unigram prefix.
+            banned_tokens = set(input_ids[search_start:])
+        else:
+            prefix = input_ids[-prefix_size:]
+            banned_tokens = set()
+            for i in range(search_start, len(input_ids) - prefix_size):
+                if input_ids[i] == prefix[0] and input_ids[i:i + prefix_size] == prefix:
+                    banned_tokens.add(input_ids[i + prefix_size])
+
+        banned_tokens.difference_update(self.whitelist_token_ids)
         
         if banned_tokens:
             scores = scores.clone()
