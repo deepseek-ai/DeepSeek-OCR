@@ -472,10 +472,8 @@ class DeepseekOCRProcessor(ProcessorMixin):
                    (input_ids == self.image_token_id)] = self.ignore_id
         input_ids[input_ids < 0] = self.pad_id
 
-        inference_mode = True
-
-        if inference_mode:
-            # Remove the ending eos token
+        if eos:
+            # Remove only the inference EOS appended above.
             assert input_ids[-1] == self.eos_id
             input_ids = input_ids[:-1]
             target_ids = target_ids[:-1]
